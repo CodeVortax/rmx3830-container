@@ -37,8 +37,11 @@ capabilities:
     hard: true
     items:
       CONFIG_NAMESPACES: {expected: true,  measured: null, hard: true}
-      CONFIG_PID_NS:     {expected: true,  measured: null, hard: true}
-      CONFIG_IPC_NS:     {expected: true,  measured: null, hard: true}
+      # Measured on the stock RMX3830 kernel: neither symbol is enabled, and
+      # `unshare -p -f` / `unshare -i` both return EINVAL. PID_NS is a hard
+      # safety requirement (guest kill(-1) must not reach the host).
+      CONFIG_PID_NS:     {expected: true,  measured: false, hard: true}
+      CONFIG_IPC_NS:     {expected: true,  measured: false, hard: true}
       CONFIG_UTS_NS:     {expected: true,  measured: null, hard: true}
       CONFIG_NET_NS:     {expected: true,  measured: null, hard: true}
       CONFIG_MOUNT_NS:   {expected: true,  measured: null, hard: true}

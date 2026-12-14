@@ -21,6 +21,10 @@ what will not.
 From an **unprivileged** shell originally; staging was later run as root on
 the device:
 
+- **`CONFIG_PID_NS` and `CONFIG_IPC_NS` are not enabled** on the stock kernel.
+  `unshare --pid --fork` and `unshare --ipc` return `EINVAL`; mount, UTS and
+  net namespaces work. Without a PID namespace the guest must not be entered:
+  a `kill(-1)` inside it could reach host processes.
 - binderfs **is** available and is mounted with `mount -t binder` (the
   filesystem registers as `binder`, not `binderfs`)
 - overlayfs works with an **ext4 upper**, but rejects **f2fs** as an upper

@@ -41,6 +41,7 @@ STATE=$RUN/state
 PIDFILE=$RUN/guest.pid
 NSFILE=$RUN/guest.ns
 STACK=$RUN/mountstack
+LOCKDIR=$RUN/lock.d
 ROOT_SWITCH=${ROOT_SWITCH:-$BASE/bin/root_switch}
 CGROOT=${CGROOT:-/sys/fs/cgroup}
 CGNAME=${CGNAME:-oneos_guest}
@@ -72,6 +73,25 @@ set_state() {
 }
 
 get_state() { cat "$STATE" 2>/dev/null || echo absent; }
+
+# Atomic single-session lock. toybox flock cannot lock an inherited fd, and
+# mkdir is atomic everywhere. A lock left by a dead process is reclaimed.
+acquire_lock() {
+    [ "$DRY" = 1 ] && return 0
+    mkdir -p "$RUN" || die "cannot create $RUN"
+    if ! mkdir "$LOCKDIR" 2>/dev/null; then
+        owner=$(cat "$LOCKDIR/pid" 2>/dev/null || echo "")
+        if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+            die "another session holds $LOCKDIR (pid $owner)"
+        fi
+        say "  removing stale lock (pid ${owner:-unknown} is gone)"
+        rm -rf "$LOCKDIR" || die "cannot remove stale $LOCKDIR"
+        mkdir "$LOCKDIR" 2>/dev/null || die "cannot acquire $LOCKDIR"
+    fi
+    printf '%s\n' "$$" > "$LOCKDIR/pid"
+    # shellcheck disable=SC2064 # expand LOCKDIR now; this is a fixed path
+    trap "rm -rf '$LOCKDIR'" 0 1 2 15
+}
 
 require_root() {
     [ "$(id -u 2>/dev/null)" = "0" ] && return 0
@@ -212,13 +232,7 @@ do_enter() {
         die "$rootfs/system/bin/init not found - wrong image, or the overlay is empty"
 
     # Single-session lock. Prevents two enters racing on the same mount stack.
-    if [ "$DRY" = 0 ]; then
-        mkdir -p "$RUN"
-        exec 9>"$RUN/lock" || die "cannot open $RUN/lock"
-        if command -v flock >/dev/null 2>&1; then
-            flock -n 9 || die "another session holds $RUN/lock"
-        fi
-    fi
+    acquire_lock
 
     mkdir -p "$LOGDIR" 2>/dev/null
     LOG=$LOGDIR/session-$(date +%Y%m%d-%H%M%S 2>/dev/null || echo now).log
