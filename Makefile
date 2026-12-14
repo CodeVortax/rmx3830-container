@@ -9,7 +9,7 @@ PY      := $(wildcard bin/*.py)
 PROFILES := $(wildcard config/devices/*.yml)
 
 .PHONY: help check syntax shellcheck pycompile yaml validate selftest links \
-        audit device-check clean audittest reporttest
+        audit device-check clean audittest reporttest guardtest keytest
 
 help:
 	@echo "targets:"
@@ -22,12 +22,14 @@ help:
 	@echo "  selftest     prove the validator can reject bad input"
 	@echo "  audittest    prove the audit cannot emit malformed/misleading JSON"
 	@echo "  reporttest   prove committed device reports are checked for lies"
+	@echo "  guardtest    prove the /data bind guards refuse what they must"
+	@echo "  keytest      prove the volume-key hold fires exactly once"
 	@echo "  links        check relative doc links and anchors"
 	@echo "  audit        (needs device) run the audit on the phone, emit JSON"
 	@echo "  device-check (needs device) confirm the phone still has a running framework"
 	@echo "  clean        remove build/test scratch"
 
-check: syntax pycompile yaml shellcheck selftest audittest reporttest validate links
+check: syntax pycompile yaml shellcheck selftest audittest reporttest guardtest keytest validate links
 	@echo
 	@echo "check: PASS"
 
@@ -39,6 +41,12 @@ audittest:
 
 reporttest:
 	@python3 bin/test_audit_report.py
+
+guardtest:
+	@sh bin/test_guards.sh
+
+keytest:
+	@python3 bin/test_keywatcher.py
 
 syntax:
 	@for f in $(SCRIPTS); do sh -n "$$f" && echo "  syntax ok: $$f"; done

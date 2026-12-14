@@ -206,6 +206,15 @@ jobs:
           python bin/test_audit.py
           python bin/test_audit_report.py
 
+      - name: /data bind guards
+        run: sh bin/test_guards.sh
+      - name: key_watcher functional test
+        run: |
+          # Needs a C compiler; ubuntu-latest has one. The test builds the
+          # daemon with -DKEY_WATCHER_TESTING and drives it with a synthetic
+          # evdev FIFO.
+          python bin/test_keywatcher.py
+
       - name: Report checker accepts a real emission
         run: |
           # The scripts job produced /tmp/audit/audit.json from this runner.

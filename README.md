@@ -44,13 +44,21 @@ one is missing — the summary section names them.
 bin/
   check_kernel.sh       read-only capability audit; the entry point
   make_layout.sh        creates the on-device tree (dirs only, mounts nothing)
+  setup_guest.sh        stages the rootfs: loop image, overlay, binds, binderfs
+  container_ctl.sh      enter / return / status; the lifecycle controller
+  guards.sh             the /data bind guards, shared and tested on their own
+  build.sh              builds the static glibc helpers
   validate.py           draft-07 validator (no PyPI: rpds-py won't build in Termux)
   test_validate.py      proves the validator rejects bad config
   test_audit.py         proves the audit cannot emit malformed/misleading JSON
   test_audit_report.py  proves committed device reports are checked for lies
+  test_guards.sh        proves the /data guards refuse what they must
+  test_keywatcher.py    proves the volume-key hold fires exactly once
   check_audit_report.py validates an audit JSON committed from a phone
   yamlcheck.py          parses every .yml, including .github/ (os.walk, not glob)
   checklinks.py         resolves relative doc links and their anchors
+src/
+  key_watcher.c         the hardware escape hatch (static glibc)
 config/
   devices/rmx3830.yml   expected-vs-measured device profile
   profile.schema.json   schema for the above
@@ -90,6 +98,16 @@ the same risks here, plus Unisoc-specific ones. Before phase 1:
   boot-looping phone with a lock set may only be recoverable by a factory
   reset.
 - Only on a phone you can afford to lose.
+
+The `/data` bind guard is in `bin/guards.sh` and has its own tests
+(`bin/test_guards.sh`), because a guard you only exercise during a real switch
+is a guard you find out about after it has already failed.
+
+## Honest status
+
+[docs/status.md](docs/status.md) lists what is built and tested, what was
+measured on the device, and what is still missing — including the two items
+that block a first boot: a real `make audit` run, and a guest system image.
 
 ## License
 

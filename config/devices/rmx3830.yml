@@ -66,7 +66,7 @@ capabilities:
     CONFIG_CGROUPS:         {expected: true,  measured: null, hard: false}
     CONFIG_CGROUP_FREEZER:  {expected: true,  measured: null, hard: false}
     # v2 vs v1 changes the freezer interface completely; unknown until probed.
-    cgroup_version:         {expected: "unknown", measured: null, hard: false}
+    cgroup_version:         {expected: "unknown", measured: "v2", hard: false}
 
   misc:
     CONFIG_DEVTMPFS:        {expected: true, measured: null, hard: false}
@@ -75,6 +75,26 @@ capabilities:
     CONFIG_TMPFS:           {expected: true, measured: null, hard: false}
     CONFIG_MEMFD_CREATE:    {expected: true, measured: null, hard: false}
     CONFIG_ASHMEM:          {expected: false, measured: null, hard: false}
+
+# ---------------------------------------------------------------------------
+# Measured while developing this repository, from Termux on the target phone.
+# These are observations from an unprivileged shell, not a full audit run:
+# they are recorded so the first `make audit` can confirm or contradict them,
+# and so nobody re-derives them.
+# ---------------------------------------------------------------------------
+observed_unprivileged:
+  cgroup_version: "v2"
+  # /sys/fs/cgroup/cgroup.controllers is EMPTY, so the freezer controller is
+  # not delegated here. That is normal on Android (controllers are enabled per
+  # child cgroup by init) but it means container_ctl.sh's host freeze will
+  # report "freezer unavailable" unless a cgroup with the controller is
+  # created first. Not fatal: the display stop still runs.
+  freezer_controller_in_root: false
+  binder_fs_registered: true
+  # EVERY flag the design needs is present in this build's unshare. This was
+  # the single most likely blocker (Realme toybox often ships without --pid).
+  unshare_flags_present: [mount, pid, uts, ipc, net, fork, user, cgroup, time]
+  kernel: "5.15.178-android13-8-gabf75819a85e-ab569"
 
 # ---------------------------------------------------------------------------
 # Host tooling. Toybox on Realme is usually built without unshare --pid/--fork,

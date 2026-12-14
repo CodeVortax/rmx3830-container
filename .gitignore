@@ -29,3 +29,16 @@ key_watcher
 .idea/
 .vscode/
 local.properties
+
+# Stray files from an earlier key_watcher test bug: it built its trigger
+# command from a case name containing spaces, so `touch` created files named
+# after the words in it. Fixed in bin/test_keywatcher.py (runs in a temp dir
+# now); these entries stop a recurrence being committed. Safe to delete.
+/200ms
+/600ms
+/a
+/hold,
+/past
+/press
+/then
+/threshold

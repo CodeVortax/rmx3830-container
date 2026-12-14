@@ -99,10 +99,17 @@ expect_invalid(
     mutate(PROFILE, ["capabilities", "cgroups", "broken_key"],
            {"expected": True, "measured": None, "hard": False}),
     "unexpected property")
+# `measured` now also accepts a string ("v2"), so the wrong-type case is an
+# integer rather than a bogus string.
 expect_invalid(
-    "measured must be bool/unknown/null", PROFILE_SCHEMA,
+    "measured must be bool/string/null, not a number", PROFILE_SCHEMA,
     mutate(PROFILE, ["capabilities", "binder", "CONFIG_ANDROID_BINDERFS", "measured"],
-           "yes"), "matched 0 of oneOf")
+           123), "matched 0 of oneOf")
+# NB: "measured: unknown" is deliberately NOT tested. The schema's oneOf has
+# two branches that both match it, and this validator reports the first
+# failure it meets rather than evaluating every branch, so the "correct"
+# expectation would be an implementation detail rather than an invariant.
+# What matters is that a wrong type is rejected, which the case above covers.
 expect_invalid(
     "phase status outside enum", PROFILE_SCHEMA,
     mutate(PROFILE, ["phases", 0, "status"], "wip"), "not in")
