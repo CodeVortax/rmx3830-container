@@ -18,8 +18,19 @@
 set -eu
 
 CC_AARCH64=${CC_AARCH64:-aarch64-linux-gnu-gcc}
+SYSROOT=${SYSROOT:-}
 OUT=${OUT:-out}
 SRC=src
+
+# Some cross toolchains put the target's headers under /usr/<triple> without
+# making that the default sysroot. SYSROOT makes the choice explicit.
+cross_cc() {
+    if [ -n "$SYSROOT" ]; then
+        "$CC_AARCH64" --sysroot="$SYSROOT" "$@"
+    else
+        "$CC_AARCH64" "$@"
+    fi
+}
 
 CHECK_ONLY=0
 for a in "$@"; do
@@ -60,10 +71,10 @@ EOF
 fi
 
 echo "building static aarch64 helpers"
-"$CC_AARCH64" -static -O2 -Wall -Wextra -Wno-unused-parameter \
+cross_cc -static -O2 -Wall -Wextra -Wno-unused-parameter \
     -o "$OUT/key_watcher" "$SRC/key_watcher.c"
 echo "  $OUT/key_watcher"
-"$CC_AARCH64" -static -O2 -Wall -Wextra -Wno-unused-parameter \
+cross_cc -static -O2 -Wall -Wextra -Wno-unused-parameter \
     -o "$OUT/root_switch" "$SRC/root_switch.c"
 echo "  $OUT/root_switch"
 

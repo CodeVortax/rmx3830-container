@@ -50,13 +50,23 @@ jobs:
       - name: Install AArch64 cross compiler
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y gcc-aarch64-linux-gnu
+          sudo apt-get install --no-install-recommends -y \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
       - name: Run repository checks
         run: make check
 
       - name: Build static guest helpers
-        run: bin/build.sh
+        run: |
+          echo "compiler: $(command -v aarch64-linux-gnu-gcc)"
+          aarch64-linux-gnu-gcc -v 2>&1 | tail -n 20
+          echo "default sysroot: $(aarch64-linux-gnu-gcc -print-sysroot)"
+          env | grep -E '^(CPATH|C_INCLUDE_PATH|CPLUS_INCLUDE_PATH|LIBRARY_PATH|GCC_EXEC_PREFIX)=' || true
+          if [ -d /usr/aarch64-linux-gnu/include ]; then
+            export SYSROOT=/usr/aarch64-linux-gnu
+          fi
+          echo "using SYSROOT=${SYSROOT:-<toolchain default>}"
+          bin/build.sh
 
       - name: Build signed debug APK
         env:
