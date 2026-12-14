@@ -1,0 +1,31 @@
+# Scratch and audit output. audit.json is a measurement from a specific
+# device; commit it intentionally with config/devices/<name>.audit.json,
+# not by accident from the repo root.
+audit.txt
+audit.json
+/tmp/
+.tmp/
+__pycache__/
+*.pyc
+
+# Guide images and guest images. Never committed: they are gigabytes and
+# they contain vendor code we have no right to redistribute.
+*.img
+*.img.gz
+*.img.xz
+*.erofs
+*.tar.gz
+*.zip
+
+# Build output for the static helpers (not yet present, but the rules are
+# already true for them).
+key_watcher
+*.o
+*.a
+
+# Editor / OS noise
+.DS_Store
+*.swp
+.idea/
+.vscode/
+local.properties

@@ -1,0 +1,146 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/example/rmx3830-container/config/profile.schema.json",
+  "title": "Device profile (rmx3830-profile/1)",
+  "description": "Expected-vs-measured kernel/hardware profile for a device the container targets. CI validates every config/devices/*.yml against this.",
+  "type": "object",
+  "required": ["schema", "device", "capabilities", "tooling", "phases"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": ["rmx3830-profile/1"]
+    },
+    "device": {
+      "type": "object",
+      "required": ["marketing_name", "model", "soc", "arch", "host_android", "host_kernel"],
+      "additionalProperties": false,
+      "properties": {
+        "marketing_name": {"type": "string", "minLength": 1},
+        "model": {"type": "string", "pattern": "^RMX[0-9A-Z]+$"},
+        "codename": {"type": "string"},
+        "soc": {"type": "string"},
+        "soc_platform": {"type": "string"},
+        "arch": {"enum": ["arm64", "arm"]},
+        "ram_mb": {"type": "integer", "minimum": 512},
+        "host_android": {"type": "string"},
+        "host_kernel": {"type": "string"}
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "required": ["namespaces", "binder", "filesystems"],
+      "additionalProperties": false,
+      "properties": {
+        "namespaces": {
+          "type": "object",
+          "required": ["items"],
+          "properties": {
+            "hard": {"type": "boolean"},
+            "items": {"$ref": "#/definitions/capMap"}
+          }
+        },
+        "binder": {"$ref": "#/definitions/capMapTop"},
+        "filesystems": {"$ref": "#/definitions/capMapTop"},
+        "cgroups": {"$ref": "#/definitions/capMapTop"},
+        "misc": {"$ref": "#/definitions/capMapTop"}
+      }
+    },
+    "tooling": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "required": ["expected", "measured"],
+        "additionalProperties": true,
+        "properties": {
+          "expected": {
+            "oneOf": [
+              {"type": "boolean"},
+              {"enum": ["unknown"]},
+              {"type": "string", "minLength": 1, "not": {"enum": ["unknown"]}}
+            ]
+          },
+          "measured": {
+            "oneOf": [
+              {"type": "boolean"},
+              {"type": "string"},
+              {"type": "null"}
+            ]
+          },
+          "hard": {"type": "boolean"},
+          "has_pid":  {"type": ["boolean", "null"]},
+          "has_fork": {"type": ["boolean", "null"]}
+        }
+      }
+    },
+    "root_provider": {
+      "type": "object",
+      "properties": {
+        "expected": {"type": "string"},
+        "allowed": {"type": "array", "items": {"enum": ["kernelsu", "magisk", "apatch"]}}
+      }
+    },
+    "selinux": {
+      "type": "object",
+      "properties": {
+        "expected": {"enum": ["enforcing", "permissive", "unknown"]},
+        "requires_policy_patch": {"type": "boolean"}
+      }
+    },
+    "hardware": {"type": "object"},
+    "resources": {"type": "object"},
+    "phases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "status", "exit_criteria"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "integer", "minimum": 0},
+          "name": {"type": "string"},
+          "status": {"enum": ["blocked", "in_progress", "done", "abandoned"]},
+          "exit_criteria": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "definitions": {
+    "cap": {
+      "type": "object",
+      "required": ["expected", "measured", "hard"],
+      "additionalProperties": false,
+      "properties": {
+        "expected": {
+          "oneOf": [
+            {"type": "boolean"},
+            {"enum": ["unknown"]},
+            {"type": "string", "minLength": 1, "not": {"enum": ["unknown"]}}
+          ]
+        },
+        "measured": {
+          "oneOf": [
+            {"type": "boolean"},
+            {"enum": ["unknown"]},
+            {"type": "null"}
+          ]
+        },
+        "hard": {"type": "boolean"}
+      }
+    },
+    "capMap": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {"$ref": "#/definitions/cap"}
+    },
+    "capMapTop": {
+      "type": "object",
+      "minProperties": 1,
+      "patternProperties": {
+        "^CONFIG_|^cgroup_version$": {"$ref": "#/definitions/cap"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

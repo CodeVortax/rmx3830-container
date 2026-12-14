@@ -1,0 +1,49 @@
+---
+name: Bug report
+description: Something in the scripts, configs or CI is wrong
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - bin/check_kernel.sh (audit)
+        - bin/validate.py / schemas
+        - config/devices profile
+        - CI workflow
+        - docs
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include the command you ran and its full output.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and why
+      description: |
+        If the audit reported a verdict you believe is wrong, say what the
+        kernel actually supports and how you checked it (`zcat /proc/config.gz`,
+        a manual `mount`, etc.). Measurements beat assumptions here.
+    validations:
+      required: true
+  - type: input
+    id: checks
+    attributes:
+      label: Did `make check` pass locally?
+      description: Output of the failing target, if any.
+    validations:
+      required: false
+  - type: markdown
+    attributes:
+      value: |
+        Please do **not** paste `/data` contents, account names, IMEIs or
+        anything from `config/devices/*.audit.json` that you have not read.

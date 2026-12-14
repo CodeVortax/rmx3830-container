@@ -1,0 +1,154 @@
+# Device profile: Realme C51 / RMX3830
+# ---------------------------------------------------------------------------
+# This is the *expected* profile, filled in from the SoC datasheet and the
+# known-typical Unisoc/Realme BSP layout. It is NOT measured. Every field
+# tagged [unverified] must be overwritten from a real run of
+#   bin/check_kernel.sh --json
+# on the device. When the audit output disagrees with this file, the audit
+# wins and this file gets corrected - never the other way round.
+#
+# Validated by config/profile.schema.json in CI.
+# ---------------------------------------------------------------------------
+
+schema: rmx3830-profile/1
+
+device:
+  marketing_name: Realme C51
+  model: RMX3830
+  codename: rmx3830
+  soc: Unisoc T612
+  soc_platform: ums9230
+  arch: arm64
+  ram_mb: 4096
+  # Android version of the *host* system, not the guest.
+  host_android: "15"
+  # Unisoc BSP kernels are 5.15.x; the patchlevel is model-specific.
+  host_kernel: "5.15.x"          # [unverified: exact -uname -r suffix]
+
+# ---------------------------------------------------------------------------
+# Kernel capabilities. `expected` is what we predict; `measured` stays null
+# until the audit runs, and `verdict` is derived from `measured` only.
+#
+# hard: the container cannot boot without it.
+# soft: degrades a feature (e.g. no freezer -> no host app freezing).
+# ---------------------------------------------------------------------------
+capabilities:
+  namespaces:
+    hard: true
+    items:
+      CONFIG_NAMESPACES: {expected: true,  measured: null, hard: true}
+      CONFIG_PID_NS:     {expected: true,  measured: null, hard: true}
+      CONFIG_IPC_NS:     {expected: true,  measured: null, hard: true}
+      CONFIG_UTS_NS:     {expected: true,  measured: null, hard: true}
+      CONFIG_NET_NS:     {expected: true,  measured: null, hard: true}
+      CONFIG_MOUNT_NS:   {expected: true,  measured: null, hard: true}
+      # Guests run as real root here, so mapping is not needed. Most OEM
+      # kernels disable user namespaces because of the CVE surface.
+      CONFIG_USER_NS:    {expected: false, measured: null, hard: false}
+
+  binder:
+    # The single most likely blocker on this SoC: vendors trim binderfs.
+    CONFIG_ANDROID_BINDER_IPC:  {expected: true,  measured: null, hard: true}
+    CONFIG_ANDROID_BINDERFS:    {expected: "unknown", measured: null, hard: true}
+
+  filesystems:
+    CONFIG_OVERLAY_FS:            {expected: true,  measured: null, hard: true}
+    CONFIG_OVERLAY_FS_REDIRECT_DIR: {expected: "unknown", measured: null, hard: false}
+    CONFIG_OVERLAY_FS_METACOPY:   {expected: "unknown", measured: null, hard: false}
+    CONFIG_SQUASHFS:              {expected: true,  measured: null, hard: false}
+    # Whether system.img can be mounted directly (-o loop) or has to be
+    # extracted/erofs-mapped first. Changes setup_guest.sh significantly.
+    CONFIG_BLK_DEV_LOOP:          {expected: "unknown", measured: null, hard: false}
+    CONFIG_EROFS_FS:              {expected: "unknown", measured: null, hard: false}
+    CONFIG_EXT4_FS:               {expected: true,  measured: null, hard: false}
+
+  cgroups:
+    CONFIG_CGROUPS:         {expected: true,  measured: null, hard: false}
+    CONFIG_CGROUP_FREEZER:  {expected: true,  measured: null, hard: false}
+    # v2 vs v1 changes the freezer interface completely; unknown until probed.
+    cgroup_version:         {expected: "unknown", measured: null, hard: false}
+
+  misc:
+    CONFIG_DEVTMPFS:        {expected: true, measured: null, hard: false}
+    CONFIG_PROC_FS:         {expected: true, measured: null, hard: true}
+    CONFIG_SYSFS:           {expected: true, measured: null, hard: false}
+    CONFIG_TMPFS:           {expected: true, measured: null, hard: false}
+    CONFIG_MEMFD_CREATE:    {expected: true, measured: null, hard: false}
+    CONFIG_ASHMEM:          {expected: false, measured: null, hard: false}
+
+# ---------------------------------------------------------------------------
+# Host tooling. Toybox on Realme is usually built without unshare --pid/--fork,
+# in which case the static glibc helper from bin/ becomes mandatory.
+# ---------------------------------------------------------------------------
+tooling:
+  unshare:                {expected: "toybox", measured: null, has_pid: null, has_fork: null}
+  nsenter:                {expected: true,     measured: null}
+  pivot_root:             {expected: true,     measured: null}
+  magiskpolicy:           {expected: true,     measured: null, hard: true}
+  setenforce:             {expected: true,     measured: null}
+  losetup:                {expected: "unknown", measured: null}
+  zcat:                   {expected: true,     measured: null}
+
+root_provider:
+  expected: kernelsu
+  # Realme UI 15 ships KernelSU in some regions and Magisk in others.
+  allowed: [kernelsu, magisk, apatch]
+
+selinux:
+  # Enforcing is the normal case on a locked Realme bootloader.
+  expected: enforcing
+  # If enforcing, a policy patch is mandatory and magiskpolicy must exist.
+  requires_policy_patch: true
+
+# ---------------------------------------------------------------------------
+# Hardware the guest needs handed over. On Unisoc the risk is not the kernel
+# node existing - it is the vendor blobs behind it refusing a guest
+# hwservicemanager.
+# ---------------------------------------------------------------------------
+hardware:
+  display:
+    # DRM or fbdev; if neither exports a node the guest cannot start SF.
+    drm_nodes:            [card0]
+    sprd_drm:             {expected: "unknown", measured: null}
+    dma_heap:             {expected: true,    measured: null}
+    risk: >
+      The guest's hwservicemanager binds to the host's vendor gralloc and
+      composer blobs, which are versioned to Realme UI. A headless guest
+      booting while the GUI one fails is the expected failure mode.
+  input:
+    volume_keys_via: evdev          # /dev/input/event*, KEY_VOLUMEUP/DOWN
+    exclusive_grab: "unknown"       # InputFlinger may hold the devices open
+  radio: not_attempted             # guest gets no modem in phase 1
+
+# ---------------------------------------------------------------------------
+# Resource budget on 4 GB. Numbers are targets, not measurements.
+# ---------------------------------------------------------------------------
+resources:
+  min_free_data_gb: 8
+  guest_ram_target_mb: 1400
+  host_freeze_required: true
+  notes: >
+    Host framework + guest framework on 4 GB is optimistic; the freezer and
+    stopping the host SurfaceFlinger are load-bearing, not optional.
+
+# ---------------------------------------------------------------------------
+# Phases. A phase is only entered when the previous one's exit criteria are
+# met on hardware - see docs/test-plan.md.
+# ---------------------------------------------------------------------------
+phases:
+  - id: 0
+    name: audit
+    status: in_progress
+    exit_criteria: "every hard capability measured, profile corrected"
+  - id: 1
+    name: headless-guest
+    status: blocked
+    exit_criteria: "guest init reaches the console, binderfs isolated, clean return"
+  - id: 2
+    name: display-handoff
+    status: blocked
+    exit_criteria: "guest SurfaceFlinger owns card0 and the panel"
+  - id: 3
+    name: gui-guest
+    status: blocked
+    exit_criteria: "guest home screen; hardware key escape hatch verified"

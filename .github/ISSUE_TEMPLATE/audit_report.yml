@@ -1,0 +1,61 @@
+---
+name: Audit report
+description: Paste a check_kernel.sh run from your device
+title: "audit: <device model>"
+labels: ["audit", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks — this is the most useful contribution to this project, because
+        every design decision is gated on these numbers.
+
+        Run it read-only, from a root shell on the phone:
+
+        ```sh
+        su -c 'sh /data/local/tmp/check_kernel.sh --json' > audit.txt
+        ```
+
+        Then attach `audit.txt`. It contains no personal data beyond the device
+        model and kernel version.
+  - type: input
+    id: model
+    attributes:
+      label: Device model
+      description: e.g. Realme C51 / RMX3830
+    validations:
+      required: true
+  - type: input
+    id: kernel
+    attributes:
+      label: Kernel version
+      description: Output of `uname -r`
+    validations:
+      required: true
+  - type: dropdown
+    id: root
+    attributes:
+      label: Root provider
+      options: [KernelSU, Magisk, APatch, none, other]
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Audit output
+      description: |
+        Paste the whole output, including the JSON block between
+        `>>>JSON-BEGIN` and `>>>JSON-END`. If it is very long, attach it as a
+        file instead.
+      render: shell
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Confirmations
+      options:
+        - label: I ran this on a device I can afford to reset.
+          required: true
+        - label: I understand this project may damage the device.
+          required: true

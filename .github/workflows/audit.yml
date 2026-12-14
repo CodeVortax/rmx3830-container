@@ -1,0 +1,64 @@
+name: Validate audit report
+
+# Triggered when someone commits an audit JSON from a real device. Audits come
+# from phones with no CI infrastructure, so checking them must be possible from
+# a pull request alone. The substantive checks live in
+# bin/check_audit_report.py so they can be tested locally (make check); this
+# file only finds the reports and runs them.
+
+on:
+  pull_request:
+    paths:
+      - "config/devices/**.audit.json"
+      - "audit*.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate-audit:
+    name: audit report is sound
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Find reports
+        id: find
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(config/devices/*.audit.json audit*.json)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::notice::No audit report in this change; nothing to validate."
+            echo "found=0" >> "$GITHUB_OUTPUT"
+          else
+            printf 'found=1\nfiles=%s\n' "${files[*]}" >> "$GITHUB_OUTPUT"
+            printf '  %s\n' "${files[@]}"
+          fi
+
+      - name: Validate
+        if: steps.find.outputs.found == '1'
+        shell: bash
+        run: |
+          pip install pyyaml
+          # shellcheck disable=SC2086  # word splitting of the file list is intended
+          python bin/check_audit_report.py ${{ steps.find.outputs.files }}
+
+      - name: Remind about the profile
+        if: steps.find.outputs.found == '1'
+        run: |
+          cat <<'MSG'
+          ## Next step
+
+          Update `config/devices/<device>.yml` from this report: every
+          `measured: null` the audit answered gets the answer. Where `expected`
+          disagrees with `measured`, correct `expected` — the measurement wins.
+
+          See CONTRIBUTING.md and docs/test-plan.md (phase 0).
+          MSG

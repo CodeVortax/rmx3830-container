@@ -1,0 +1,43 @@
+rmx3830-container
+Copyright 2026 the rmx3830-container contributors
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+-------------------------------------------------------------------------------
+Prior art
+-------------------------------------------------------------------------------
+
+This project is an independent port attempt and contains no code from the
+projects below. They are credited because their published documentation
+informed the design, and because the risks documented here (notably a guest
+reaching the host's /data, and a guest taking the lock-screen hardware slot)
+are recorded in OneOS's README from its own development.
+
+  OneOS - https://github.com/fahadalijaved/OneOS
+      "Another Android, next to One UI", Apache-2.0.
+      The reference implementation for a container hot-switch on Android.
+      Its documented risks are cited in docs/risks.md.
+
+  OneLineage - https://github.com/WeWaffles/OneLineage
+      The container hot-switch that OneOS is built on.
+
+  MysticGSI - https://github.com/MysticGSI/mysticgsi
+      Guest image build tooling (not used here; named because OneOS's images
+      are built with it and this project targets a similar guest).
+
+Not affiliated with Realme, OPPO, Unisoc, Samsung, Google or the LineageOS
+project. Realme and Realme UI are trademarks of their respective owners.
+
+Guest system images are NOT distributed by this repository. Building or
+obtaining one is the user's responsibility and is subject to the terms of
+whoever published it.

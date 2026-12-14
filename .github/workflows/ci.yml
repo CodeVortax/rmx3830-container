@@ -1,0 +1,218 @@
+name: CI
+
+# Every step here must run on a plain Linux runner AND inside Termux on the
+# target phone. That constraint rules out jsonschema/PyPI (rpds-py needs Rust),
+# which is why config validation uses our own bin/validate.py.
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint (shell, python, yaml)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test deps
+        run: |
+          python -m pip install --upgrade pip
+          # shellcheck for the scripts; PyYAML for YAML parsing in tests.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          pip install pyyaml
+
+      - name: shellcheck
+        run: |
+          # -s sh because these scripts run under Android's /system/bin/sh
+          # (mksh on Android 15, dash-like in the CI container). We do not
+          # claim POSIX purity, but we do refuse the ksh-only constructs
+          # Android's mksh would silently accept and the phone's toybox sh
+          # would not.
+          shellcheck -s sh -x bin/*.sh
+
+      - name: sh -n (parses under a POSIX shell)
+        run: |
+          for f in bin/*.sh; do
+            sh -n "$f" && echo "syntax ok: $f"
+          done
+
+      - name: python compile
+        # compileall writes __pycache__; drop it so no stray .pyc can be
+        # picked up by a later step or committed.
+        run: |
+          python -m compileall -q bin/
+          rm -rf bin/__pycache__
+
+      - name: YAML parses
+        run: python bin/yamlcheck.py
+
+      - name: Docs links and anchors resolve
+        run: python bin/checklinks.py
+
+  config:
+    name: config schemas + validator self-tests
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install pyyaml
+
+      - name: Validator must be able to reject
+        run: python bin/test_validate.py
+
+      - name: Every device profile validates
+        run: |
+          python bin/validate.py config/profile.schema.json config/devices/*.yml
+
+      - name: Cross-check shipped profile against the audit schema sample
+        run: |
+          # The profile's hard requirements and the audit's requirement keys
+          # must stay in step: a profile hard requirement with no matching
+          # audit key is unmeasurable, which silently passes forever.
+          python - <<'EOF'
+          import glob, sys, yaml, json
+
+          audit = json.load(open("config/audit.schema.json"))
+          audit_keys = set(audit["properties"]["requirements"]["properties"])
+
+          # profile capability name -> audit requirement key
+          mapping = {
+              "CONFIG_PID_NS":     "pid_ns",
+              "CONFIG_IPC_NS":     "ipc_ns",
+              "CONFIG_UTS_NS":     "uts_ns",
+              "CONFIG_NET_NS":     "net_ns",
+              "CONFIG_MOUNT_NS":   "mount_ns",
+              "CONFIG_ANDROID_BINDERFS": "binderfs",
+              "CONFIG_ANDROID_BINDER_IPC": "binder_ipc",
+              "CONFIG_PROC_FS": "procfs",
+              "CONFIG_OVERLAY_FS": "overlayfs",
+              "CONFIG_NAMESPACES": "namespaces",
+              "CONFIG_CGROUP_FREEZER": "cgroup_freeze",
+          }
+
+          bad = 0
+          for path in glob.glob("config/devices/*.yml"):
+              prof = yaml.safe_load(open(path, encoding="utf-8"))
+              caps = prof["capabilities"]
+              for group in caps.values():
+                  items = group.get("items", group) if isinstance(group, dict) else {}
+                  for name, spec in items.items():
+                      if not (isinstance(spec, dict) and spec.get("hard")):
+                          continue
+                      key = mapping.get(name)
+                      if key is None:
+                          print(f"  FAIL  {path}: hard requirement {name} has no "
+                                f"audit key - add one to config/audit.schema.json "
+                                f"and to bin/check_kernel.sh --json")
+                          bad = 1
+                      elif key not in audit_keys:
+                          print(f"  FAIL  {path}: {name} -> {key} missing from audit schema")
+                          bad = 1
+                      else:
+                          print(f"  ok    {name} -> requirements.{key}")
+          sys.exit(bad)
+          EOF
+
+  scripts:
+    name: script behaviour (fake /proc fixtures)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Simulated audit run
+        run: |
+          # check_kernel.sh is written for a device but its control flow runs
+          # on a Linux host. That is the point: this host has no binderfs, so
+          # the audit MUST report result=fail. A script that claimed pass here
+          # would be the empty-grep false-OK bug in disguise.
+          pip install pyyaml
+          OUT=/tmp/audit AUDIT_SCOPE=ci sh bin/check_kernel.sh --json > /tmp/audit.out 2>&1 || true
+          echo "--- tail ---"
+          tail -n 5 /tmp/audit.out
+          echo "--- json ---"
+          cat /tmp/audit/audit.json 2>/dev/null || true
+
+      - name: JSON must be well-formed and schema-valid
+        run: |
+          pip install pyyaml
+          python - <<'EOF'
+          import json, sys
+          raw = open("/tmp/audit.out", encoding="utf-8", errors="replace").read()
+          begin = ">>>JSON-BEGIN\n"
+          end = "\n>>>JSON-END"
+          if begin not in raw or end not in raw:
+              print("FAIL: JSON markers not emitted (script died before the writer?)")
+              print(raw[-2000:])
+              sys.exit(1)
+          blob = raw.split(begin, 1)[1].split(end, 1)[0]
+          obj = json.loads(blob)
+          print("parsed keys:", sorted(obj))
+          assert obj["schema"] == "rmx3830-audit/1"
+          assert isinstance(obj["requirements"], dict)
+          # Every requirement must be a real JSON boolean. An earlier version
+          # emitted 0/1 integers for several keys, which bootstrap.sh would
+          # have had to special-case.
+          for k, v in obj["requirements"].items():
+              assert isinstance(v, bool), f"{k} is {type(v).__name__}, not bool"
+          assert obj["result"] in ("pass", "fail")
+          # This host is not the phone: the run must be tagged ci.
+          assert obj["scope"] == "ci"
+          print("ok: JSON well-formed, booleans all bool, scope honoured")
+          EOF
+
+      - name: Validator accepts the emitted JSON
+        run: |
+          pip install pyyaml
+          # Reuse our own validator on a synthetic instance built from the
+          # real output, so schema drift is a CI failure.
+          python - <<'EOF'
+          import json, subprocess, sys
+          obj = json.load(open("/tmp/audit/audit.json"))
+          open("/tmp/audit/instance.json", "w").write(json.dumps(obj))
+          r = subprocess.run([sys.executable, "bin/validate.py",
+                              "config/audit.schema.json",
+                              "/tmp/audit/instance.json"])
+          sys.exit(r.returncode)
+          EOF
+
+      - name: Audit harness self-tests
+        run: |
+          python bin/test_audit.py
+          python bin/test_audit_report.py
+
+      - name: Report checker accepts a real emission
+        run: |
+          # The scripts job produced /tmp/audit/audit.json from this runner.
+          # It is a simulation, so the report checker must REJECT it as a
+          # device report - that is the invariant, and proving CI exercises
+          # it here means the audit.yml workflow is not the only place the
+          # checker ever runs.
+          python bin/check_audit_report.py /tmp/audit/audit.json \
+            && { echo "FAIL: runner output was accepted as a device report"; exit 1; } \
+            || echo "ok: runner output correctly rejected as a device report"

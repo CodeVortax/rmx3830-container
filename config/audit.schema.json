@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/example/rmx3830-container/config/audit.schema.json",
+  "title": "check_kernel.sh --json output (rmx3830-audit/1)",
+  "description": "The JSON object emitted between >>>JSON-BEGIN and >>>JSON-END by bin/check_kernel.sh --json.",
+  "type": "object",
+  "required": [
+    "schema", "scope", "device", "kernel", "arch", "root",
+    "requirements", "failed", "warnings", "result"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"enum": ["rmx3830-audit/1"]},
+    "scope": {"enum": ["device", "ci", "emulator"]},
+    "device": {"type": "string"},
+    "model": {"type": "string"},
+    "soc": {"type": "string"},
+    "android": {"type": "string"},
+    "sdk": {"type": "string"},
+    "kernel": {"type": "string"},
+    "arch": {"type": "string"},
+    "config_source": {"type": "string"},
+    "root": {"type": "boolean"},
+    "selinux": {"type": "string"},
+    "requirements": {
+      "type": "object",
+      "required": [
+        "namespaces", "pid_ns", "ipc_ns", "uts_ns", "net_ns", "mount_ns",
+        "binderfs", "binder_ipc", "overlayfs", "procfs", "cgroup_freeze", "cgroup_v2"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "namespaces":   {"type": "boolean"},
+        "pid_ns":       {"type": "boolean"},
+        "ipc_ns":       {"type": "boolean"},
+        "uts_ns":       {"type": "boolean"},
+        "net_ns":       {"type": "boolean"},
+        "mount_ns":     {"type": "boolean"},
+        "binderfs":     {"type": "boolean"},
+        "binder_ipc":   {"type": "boolean"},
+        "overlayfs":    {"type": "boolean"},
+        "procfs":       {"type": "boolean"},
+        "cgroup_freeze": {"type": "boolean"},
+        "cgroup_v2":    {"type": "boolean"}
+      }
+    },
+    "drm_nodes": {"type": "string"},
+    "binder_mounts": {"type": "string"},
+    "failed": {"type": "array", "items": {"type": "string"}},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "result": {"enum": ["pass", "fail"]}
+  }
+}

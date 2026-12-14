@@ -1,0 +1,50 @@
+---
+name: Device support request
+description: Ask for a new device profile (you must own the device)
+title: "device: "
+labels: ["device-support"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A device profile is only useful with a real audit from that device.
+        Without one, this issue will stay open as a note, not a plan.
+  - type: input
+    id: model
+    attributes:
+      label: Model and codename
+      placeholder: "e.g. Realme Narzo N55 — RMX3511, or Redmi Note 12"
+    validations:
+      required: true
+  - type: input
+    id: soc
+    attributes:
+      label: SoC
+      description: The kernel driver name is more useful than the marketing name — e.g. `ums9230`, `mt6769`.
+    validations:
+      required: true
+  - type: input
+    id: kernel
+    attributes:
+      label: Kernel version
+      placeholder: "output of uname -r"
+    validations:
+      required: true
+  - type: dropdown
+    id: binderfs
+    attributes:
+      label: Does `grep binder /proc/filesystems` show anything?
+      options:
+        - "yes — binderfs is present"
+        - "yes — only the legacy binder device"
+        - "no"
+        - "I have not checked / cannot check"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Vendor trimming, custom ROM, unlocked bootloader, vendor HAL oddities.
+    validations:
+      required: false
