@@ -29,12 +29,15 @@ help:
 	@echo "  device-check (needs device) confirm the phone still has a running framework"
 	@echo "  clean        remove build/test scratch"
 
-check: syntax pycompile yaml shellcheck selftest audittest reporttest guardtest keytest validate links
+check: syntax pycompile yaml shellcheck selftest audittest reporttest guardtest keytest validate links buildcheck
 	@echo
 	@echo "check: PASS"
 
 links:
 	@python3 bin/checklinks.py
+
+buildcheck:
+	@bin/build.sh --check
 
 audittest:
 	@python3 bin/test_audit.py

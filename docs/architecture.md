@@ -71,7 +71,8 @@ rather than re-rooted to a new cgroup tree.
       ln -s binderfs/vndbinder   rootfs/dev/vndbinder
    g. bind /data/local/oneos/data -> rootfs/data      (SUB-DIRECTORY ONLY)
 3. enter
-   unshare (above flags) -> pivot_root(rootfs) -> exec guest /system/bin/init
+   unshare (above flags) -> static root_switch -> pivot_root(rootfs) -> detach
+   old root -> exec guest /system/bin/init
 4. return
    SIGKILL the guest PID namespace, umount -R in reverse, delete nothing
 ```
@@ -114,7 +115,7 @@ it. Two mechanisms:
    checked in for N minutes. Cheap insurance against a hung guest that also
    ignores input.
 
-Neither is written yet. `key_watcher.c` depends on whether the host's
+The key watcher is written and tested. `key_watcher.c` depends on whether the host's
 `InputFlinger` holds `/dev/input/event*` open exclusively, which the audit's
 section 9 reports.
 

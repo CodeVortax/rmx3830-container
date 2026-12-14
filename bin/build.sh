@@ -36,9 +36,11 @@ if [ "$CHECK_ONLY" = 1 ]; then
     echo "type-check only (bionic/ndk target; not for distribution)"
     cc=${CC:-cc}
     command -v "$cc" >/dev/null 2>&1 || { echo "no compiler: $cc" >&2; exit 1; }
-    "$cc" -c -O2 -Wall -Wextra -Wno-unused-parameter -o "$OUT/key_watcher.o" \
-          "$SRC/key_watcher.c"
-    echo "  compiled $OUT/key_watcher.o"
+    for src in key_watcher root_switch; do
+        "$cc" -c -O2 -Wall -Wextra -Wno-unused-parameter -o "$OUT/$src.o" \
+              "$SRC/$src.c"
+        echo "  compiled $OUT/$src.o"
+    done
     echo "  (link step skipped: static libc for the guest needs the cross toolchain)"
     exit 0
 fi
@@ -61,6 +63,9 @@ echo "building static aarch64 helpers"
 "$CC_AARCH64" -static -O2 -Wall -Wextra -Wno-unused-parameter \
     -o "$OUT/key_watcher" "$SRC/key_watcher.c"
 echo "  $OUT/key_watcher"
+"$CC_AARCH64" -static -O2 -Wall -Wextra -Wno-unused-parameter \
+    -o "$OUT/root_switch" "$SRC/root_switch.c"
+echo "  $OUT/root_switch"
 
 # Verify it really is static: a dynamic binary would fail inside the guest
 # with "no such file or directory" on the interpreter, which is a confusing
@@ -71,6 +76,11 @@ if command -v file >/dev/null 2>&1; then
         *"statically linked"*) : ;;
         *) echo "  ERROR: not statically linked - it will not run in the guest" >&2
            exit 1 ;;
+    esac
+    file "$OUT/root_switch" | sed 's/^/  /'
+    case "$(file -b "$OUT/root_switch")" in
+        *"statically linked"*) : ;;
+        *) echo "  ERROR: root_switch is not statically linked" >&2; exit 1 ;;
     esac
 fi
 

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/background" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="20dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="RMX3830 Container" android:textColor="@color/text_primary"
+            android:textSize="26sp" android:textStyle="bold" />
+        <TextView android:id="@+id/subtitle" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="Rooted Realme C51 userspace controller" android:textColor="@color/text_secondary"
+            android:textSize="14sp" />
+        <TextView android:id="@+id/status" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="20dp"
+            android:background="@color/surface" android:padding="16dp"
+            android:text="Checking root…" android:textColor="@color/text_primary"
+            android:textIsSelectable="true" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:orientation="vertical">
+            <Button android:id="@+id/audit" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Run kernel audit" />
+            <Button android:id="@+id/layout" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Prepare layout" />
+            <Button android:id="@+id/stage" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Stage guest image" />
+            <Button android:id="@+id/status_button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Refresh status" />
+            <Button android:id="@+id/enter" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Enter guest (dangerous)" />
+            <Button android:id="@+id/return_button" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Return to host" />
+            <Button android:id="@+id/unmount" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Unmount guest" />
+        </LinearLayout>
+        <TextView android:id="@+id/log" android:layout_width="match_parent" android:layout_height="260dp"
+            android:layout_marginTop="16dp" android:background="#080a0b" android:padding="12dp"
+            android:gravity="top" android:textColor="@color/accent" android:textSize="12sp"
+            android:fontFamily="monospace" android:textIsSelectable="true" />
+    </LinearLayout>
+</ScrollView>

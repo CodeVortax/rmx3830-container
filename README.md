@@ -21,6 +21,22 @@ adb push bin/check_kernel.sh /data/local/tmp/
 adb shell su -c 'sh /data/local/tmp/check_kernel.sh --json' | tee audit.txt
 ```
 
+## Android controller app
+
+The repository now includes a first controller app under [`android/`](android/).
+It is based on the lightweight Java/AAPT approach used by OneLineage, while
+using this project's RMX3830-specific scripts and safety checks. It provides a
+launcher UI for root detection, audit, layout preparation, staging, status,
+enter, return, and unmount. Build it on a machine with a JDK and Android SDK:
+
+```sh
+ANDROID_SDK_ROOT=/path/to/android-sdk android/build_apk.sh
+adb install -r out/RMX3830-Container.apk
+```
+
+The app is a controller, not an image builder. A rooted phone and compatible
+guest `system.img` are still required; entering the guest remains experimental.
+
 Read-only: it mounts nothing, freezes nothing, kills nothing. It writes only
 `/data/local/tmp/oneos-audit/`.
 

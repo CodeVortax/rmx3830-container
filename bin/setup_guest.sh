@@ -39,6 +39,7 @@ BINDERFS=$BASE/runtime/binderfs
 RUN=$BASE/runtime/run
 STACK=$RUN/mountstack          # reverse-order unmount list
 STATE=$RUN/state
+LOOPFILE=$RUN/loopdev
 
 DRY=0
 ACTION=stage
@@ -171,6 +172,16 @@ do_unmount() {
     rm -f "$STACK.rev"
     # The stack is only cleared when it is empty-capable; keep a copy for logs.
     mv "$STACK" "$STACK.done-$(date +%s 2>/dev/null || echo old)" 2>/dev/null
+    if [ -f "$LOOPFILE" ]; then
+        loopdev=$(sed -n '1p' "$LOOPFILE")
+        owned=$(sed -n '2p' "$LOOPFILE")
+        if [ "$owned" = 1 ] && [ -n "$loopdev" ]; then
+            say "  detach $loopdev"
+            losetup -d "$loopdev" 2>/dev/null || \
+                say "    WARNING: could not detach $loopdev"
+        fi
+        rm -f "$LOOPFILE"
+    fi
     [ "$DRY" = 1 ] || printf 'idle\n' > "$STATE"
     say "done."
 }
@@ -203,6 +214,7 @@ say "1. guest system image -> $LOWER"
 # CONFIG_BLK_DEV_LOOP, which phase 0 measures; if losetup fails, the caller
 # gets the error from die() rather than a silent wrong rootfs.
 LOOPDEV=""
+LOOP_OWNED=0
 if [ "$DRY" = 1 ]; then
     say "  [dry] losetup --find --show --read-only $IMAGE"
 else
@@ -217,10 +229,14 @@ else
   Either CONFIG_BLK_DEV_LOOP is missing (the audit reports it), or the image
   is not a raw filesystem. An 'erofs' image needs CONFIG_EROFS_FS; a sparse
   Android super image needs extraction first."
+        LOOP_OWNED=1
     fi
 fi
 run mount -o ro "$LOOPDEV" "$LOWER"
 push_mount "$LOWER"
+if [ "$DRY" = 0 ]; then
+    printf '%s\n%s\n' "$LOOPDEV" "$LOOP_OWNED" > "$LOOPFILE"
+fi
 say "  mounted read-only"
 
 say

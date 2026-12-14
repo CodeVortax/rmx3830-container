@@ -40,6 +40,7 @@ STATE=$RUN/state
 PIDFILE=$RUN/guest.pid
 NSFILE=$RUN/guest.ns
 STACK=$RUN/mountstack
+ROOT_SWITCH=${ROOT_SWITCH:-$BASE/bin/root_switch}
 CGROOT=${CGROOT:-/sys/fs/cgroup}
 CGNAME=${CGNAME:-oneos_guest}
 LOGDIR=$BASE/logs
@@ -237,12 +238,13 @@ do_enter() {
         return 0
     fi
 
-    # pivot_root must be done from inside; chroot is the portable fallback and
-    # is what toybox-based systems can do without a helper. `unshare --fork`
-    # makes the guest init the child of *this* shell in a new PID ns, so its
-    # death is observable here.
+    [ -x "$ROOT_SWITCH" ] || die "missing static root switch helper: $ROOT_SWITCH
+  Build it with bin/build.sh and place it under the guest base."
+    # `unshare --fork` makes the guest init the child of this shell in a new
+    # PID namespace, so its death is observable here. The helper performs
+    # pivot_root and detaches the old root before execing init.
     unshare --mount --pid --uts --ipc --net --fork \
-        sh -c "cd '$rootfs' && exec chroot . /system/bin/init" \
+        "$ROOT_SWITCH" "$rootfs" /system/bin/init \
         >>"$LOG" 2>&1 &
     child=$!
     printf '%s\n' "$child" > "$PIDFILE"

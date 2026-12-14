@@ -1,0 +1,82 @@
+name: RMX3830 Android app
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'android/**'
+      - 'bin/**'
+      - 'src/**'
+      - '.github/workflows/android-app.yml'
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'bin/**'
+      - 'src/**'
+      - '.github/workflows/android-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rmx3830-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build RMX3830 Container APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+
+      - name: Install AArch64 cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y gcc-aarch64-linux-gnu
+
+      - name: Run repository checks
+        run: make check
+
+      - name: Build static guest helpers
+        run: bin/build.sh
+
+      - name: Build signed debug APK
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          BUILD_TOOLS_VERSION: '34.0.0'
+          ANDROID_PLATFORM: android-34
+          OUT_APK: ${{ github.workspace }}/dist/RMX3830-Container-debug.apk
+        run: |
+          mkdir -p dist
+          bash android/build_apk.sh
+
+      - name: Verify APK
+        run: |
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose dist/RMX3830-Container-debug.apk
+          sha256sum dist/RMX3830-Container-debug.apk > dist/SHA256SUMS
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rmx3830-container-apk
+          path: dist/*
+          if-no-files-found: error

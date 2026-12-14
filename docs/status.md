@@ -8,8 +8,9 @@ what will not.
 | Component | State | How it's tested |
 |---|---|---|
 | `bin/check_kernel.sh` | works | `bin/test_audit.py` — 17 invariants incl. the 3 shipped bugs |
-| `bin/setup_guest.sh` | written, **never run as root** | dry-run; guards tested by `bin/test_guards.sh` (23 cases) |
-| `bin/container_ctl.sh` | written, **never entered a guest** | `status` runs live; `enter`/`return` untested end-to-end |
+| `bin/setup_guest.sh` | written, **never run as root** | dry-run; guards tested by `bin/test_guards.sh` (23 cases); owned loop devices are detached on teardown |
+| `bin/container_ctl.sh` | written, **never entered a guest** | `status` runs live; `enter`/`return` untested end-to-end; uses the static root-switch helper |
+| `src/root_switch.c` | written, **not run on hardware** | host compilation and static build type-check; performs `pivot_root` and detaches the old root |
 | `src/key_watcher.c` | works | `bin/test_keywatcher.py` — 6 functional cases on a synthetic evdev FIFO |
 | `bin/make_layout.sh` | works | syntax + logic reviewed |
 | `config/*.yml`, `*.json` | valid | schemas + validator self-tests |
@@ -54,11 +55,10 @@ expects a vendor interface and a `/data` layout the host does not provide. This
 is the step where the upstream projects (OneOS, OneLineage) spend most of
 their `switcher/patches/` logic, and none of that is ported here.
 
-### 3. `pivot_root` — currently `chroot`
-`container_ctl.sh enter` uses `chroot`, not `pivot_root`. That is weaker: the
-old root stays mounted inside the guest's namespace and is reachable through
-open fds. A proper `pivot_root` needs the static helper (same place
-`key_watcher` lives). Not done because it needs item 1 and 2 to test.
+### 3. `pivot_root` — helper added, hardware test pending
+`container_ctl.sh enter` now invokes `root_switch`, which makes mounts private,
+performs `pivot_root`, detaches `/oldroot`, and execs the guest init. The helper
+still needs to be built for aarch64 and exercised with a real guest image.
 
 ### 4. Host freeze is probably a no-op
 The freezer controller is not in the root cgroup's `controllers` list. On
@@ -73,7 +73,7 @@ failure point. Nothing here has tested it, and `docs/risks.md` R1 explains why
 it may simply not work with Unisoc vendor blobs.
 
 ### 6. Small things
-- `key_watcher` needs a static cross-build (`bin/build.sh`) — no
+- `key_watcher` and `root_switch` need a static cross-build (`bin/build.sh`) — no
   `aarch64-linux-gnu-gcc` available in this environment
 - no `docs/sessions/` records yet
 - the `NOTICE` credits prior art but this repo has no upstream commits
