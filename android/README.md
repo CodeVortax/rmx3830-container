@@ -29,10 +29,14 @@ ANDROID_SDK_ROOT=/path/to/android-sdk android/build_apk.sh
 The output is `out/RMX3830-Container.apk`.
 
 GitHub Actions builds it automatically on pushes/PRs touching the app or
-engine. It also installs the AArch64 cross compiler, builds `root_switch` and
-`key_watcher`, packages both helpers into the APK, and publishes the APK plus
-SHA-256 checksum as a workflow artifact. You can start it manually from the
-repository's **Actions → RMX3830 Android app → Run workflow** menu.
+engine, and publishes the APK plus SHA-256 checksum as a workflow artifact.
+You can start it manually from the repository's **Actions → RMX3830 Android
+app → Run workflow** menu.
+
+The static guest helpers (`root_switch`, `key_watcher`) need an AArch64 cross
+compiler. That is deliberately a separate step (`bin/build.sh`) so a slow or
+flaky cross-toolchain install cannot block the APK build. If `out/root_switch`
+or `out/key_watcher` exists when the APK is built, the scripts package them.
 
 This environment currently has Android command-line utilities but no JDK, so
 the APK cannot be produced here yet. The source and packaging script are ready
