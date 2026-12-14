@@ -8,8 +8,8 @@ what will not.
 | Component | State | How it's tested |
 |---|---|---|
 | `bin/check_kernel.sh` | works | `bin/test_audit.py` — 17 invariants incl. the 3 shipped bugs |
-| `bin/setup_guest.sh` | written, **never run as root** | dry-run; guards tested by `bin/test_guards.sh` (23 cases); owned loop devices are detached on teardown |
-| `bin/container_ctl.sh` | written, **never entered a guest** | `status` runs live; `enter`/`return` untested end-to-end; uses the static root-switch helper |
+| `bin/setup_guest.sh` | **stages on device**, guest not booted | live stage/unmount on RMX3830 with the Axion GSI; guards tested by `bin/test_guards.sh` (23 cases); owned loop devices are detached on teardown |
+| `bin/container_ctl.sh` | written, **never entered a guest** | `status` and `enter --dry-run` run live; `enter`/`return` untested end-to-end; uses the static root-switch helper |
 | `src/root_switch.c` | written, **not run on hardware** | host compilation and static build type-check; performs `pivot_root` and detaches the old root |
 | `src/key_watcher.c` | works | `bin/test_keywatcher.py` — 6 functional cases on a synthetic evdev FIFO |
 | `bin/make_layout.sh` | works | syntax + logic reviewed |
@@ -18,7 +18,16 @@ what will not.
 
 ## Measured on the device while developing
 
-From an **unprivileged** shell, which is all I have:
+From an **unprivileged** shell originally; staging was later run as root on
+the device:
+
+- binderfs **is** available and is mounted with `mount -t binder` (the
+  filesystem registers as `binder`, not `binderfs`)
+- overlayfs works with an **ext4 upper**, but rejects **f2fs** as an upper
+  layer, so the writable upper is a sparse ext4 loop image under `/data`
+- the Axion 2.9 arm64-ab GSI stages successfully as the guest system image
+
+Earlier observations from the unprivileged shell:
 
 - kernel `5.15.178-android13`
 - `cgroup` **v2**; root `cgroup.controllers` is empty (no freezer delegated)

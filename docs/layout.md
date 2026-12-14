@@ -96,13 +96,14 @@ on `init` restarting).
 │   ├── system/                 # loop mountpoint of system.img (the lowerdir)
 │   └── data/                   # the guest's /data; bind-mounted, never /data itself
 ├── overlay/main/
-│   ├── upper/                  # writable overlay upperdir
-│   ├── work/                   # overlay workdir (must be same fs as upper)
+│   ├── upper.img               # sparse ext4 image: overlay rejects f2fs upper
+│   ├── upperfs/                # mountpoint for upper.img
+│   │   ├── upper/              # writable overlay upperdir
+│   │   └── work/               # overlay workdir (same fs as upper)
 │   └── merged/                 # the overlay before pivot
 ├── rootfs/                     # what pivot_root() switches to
 ├── runtime/
-│   ├── run/                    # guest.pid, guest.ns, state, lock
-│   └── binderfs/               # dedicated binderfs instance for the guest
+│   └── run/                    # guest.pid, guest.ns, state, lock
 ├── logs/
 │   └── session-<ts>.log        # same shape as OneOS's session logs
 ├── tmp/
@@ -123,8 +124,8 @@ The `runtime/run/` contents, once sessions exist:
 
 Invariants:
 
-- `upper/`, `work/` and `guest/data/` **must** be on the same filesystem —
-  overlayfs refuses a cross-device `workdir`.
+- `upper/` and `work/` must share one filesystem. They live inside the ext4
+  `upperfs` mount because this kernel's overlayfs rejects f2fs as upper.
 - `rootfs/` and `overlay/main/merged/` are mountpoints. `umount -R` before
   anything is deleted, or you delete the host's `/data` from under the overlay.
 - The guest never sees `/data` itself. `guest/data/` is what gets bind-mounted

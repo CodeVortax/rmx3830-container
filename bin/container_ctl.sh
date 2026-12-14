@@ -234,7 +234,7 @@ do_enter() {
     say "  unsharing namespaces"
     set_state "entering-unshared"
     if [ "$DRY" = 1 ]; then
-        say "  [dry] unshare --mount --pid --uts --ipc --net --fork -- chroot $rootfs /system/bin/init"
+        say "  [dry] unshare --mount --pid --uts --ipc --net --fork -- $ROOT_SWITCH $rootfs /system/bin/init"
         set_state "staged"
         return 0
     fi

@@ -61,11 +61,13 @@ rather than re-rooted to a new cgroup tree.
 1. lock                     one session at a time (flock /data/local/oneos/run/lock)
 2. prepare
    a. verify system.img against its sha256
-   b. mkdir lower/ upper/ work/      (same filesystem, or overlayfs refuses)
+   b. create a sparse ext4 upper.img on /data and mount it at upperfs/
+      (this kernel's overlayfs rejects f2fs as an upper layer)
    c. mount system.img -> lower/     (loop, or extract — decided by the audit)
-   d. mount -t overlay overlay -o lowerdir=lower,upperdir=upper,workdir=work rootfs/
-   e. mount --rbind host /vendor,/odm,/sys,/proc into rootfs/ at the right places
-   f. mount -t binderfs binderfs rootfs/dev/binderfs
+   d. mount -t overlay overlay -o lowerdir=lower,upperdir=upperfs/upper,workdir=upperfs/work rootfs/
+   e. mount host /vendor,/odm + ro sysfs/proc into rootfs/
+      mount a private tmpfs on rootfs/dev and copy in needed device nodes
+   f. mount -t binder binder rootfs/dev/binderfs
       ln -s binderfs/binder      rootfs/dev/binder
       ln -s binderfs/hwbinder    rootfs/dev/hwbinder
       ln -s binderfs/vndbinder   rootfs/dev/vndbinder
@@ -87,7 +89,8 @@ Invariants that break the host if violated:
 - **Namespace fds in `run/guest.ns` are only valid while guest PID 1 lives.**
   Read them before killing, or you cannot `nsenter` in for cleanup.
 - **`upper/` and `work/` must be the same filesystem.** overlayfs refuses a
-  cross-device `workdir`, and the error message is unhelpful.
+  cross-device `workdir`, and the error message is unhelpful. On the RMX3830
+  they live inside the ext4 `upperfs` image because f2fs is refused as upper.
 
 ## binders
 

@@ -48,13 +48,15 @@ mkdir -p "$BASE/guest/data"
 mkdir -p "$BASE/rootfs"
 
 # --- overlayfs working set (must live on the same filesystem as /data) ------
+# upper/work live inside an ext4 image mounted at upperfs: this kernel's
+# overlayfs rejects f2fs as an upper layer.
+mkdir -p "$BASE/overlay/main/upperfs"
 mkdir -p "$BASE/overlay/main/upper"
 mkdir -p "$BASE/overlay/main/work"
 mkdir -p "$BASE/overlay/main/merged"
 
 # --- runtime state ----------------------------------------------------------
 mkdir -p "$BASE/runtime/run"
-mkdir -p "$BASE/runtime/binderfs"
 
 # --- logs / scratch / deployed scripts --------------------------------------
 mkdir -p "$BASE/logs"
@@ -65,8 +67,9 @@ mkdir -p "$BASE/scripts"
 # 0700 everywhere: this tree is root-only by design.
 chmod 700 "$BASE" "$BASE"/* 2>/dev/null
 chmod 700 "$BASE/overlay" "$BASE/overlay/main" "$BASE/guest" "$BASE/runtime" 2>/dev/null
-chmod 700 "$BASE/overlay/main/upper" "$BASE/overlay/main/work" "$BASE/overlay/main/merged" \
-         "$BASE/runtime/run" "$BASE/runtime/binderfs" 2>/dev/null
+chmod 700 "$BASE/overlay/main/upperfs" "$BASE/overlay/main/upper" \
+         "$BASE/overlay/main/work" "$BASE/overlay/main/merged" \
+         "$BASE/runtime/run" 2>/dev/null
 
 # --- SELinux labels ---------------------------------------------------------
 if command -v restorecon >/dev/null 2>&1; then

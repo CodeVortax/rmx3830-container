@@ -32,15 +32,23 @@ BASE=${BASE:-/data/local/oneos}
 IMAGE=${IMAGE:-$BASE/images/system.img}
 GUEST_DATA=$BASE/guest/data
 LOWER=$BASE/guest/system
-UPPER=$BASE/overlay/main/upper
-WORK=$BASE/overlay/main/work
+# Overlay upper on /data directly is not portable: this RMX3830 kernel's
+# overlayfs rejects f2fs as upper ("filesystem ... not supported"). Use a
+# persistent ext4 image on /data instead; it is sparse, so only written data
+# costs space.
+UPPERFS=$BASE/overlay/main/upperfs
+UPPER=$UPPERFS/upper
+WORK=$UPPERFS/work
+UPPER_IMG=$BASE/overlay/main/upper.img
+UPPER_MB=${UPPER_MB:-4096}
 MERGED=$BASE/overlay/main/merged
 ROOTFS=$BASE/rootfs
-BINDERFS=$BASE/runtime/binderfs
+BINDERFS=$MERGED/dev/binderfs
 RUN=$BASE/runtime/run
 STACK=$RUN/mountstack          # reverse-order unmount list
 STATE=$RUN/state
 LOOPFILE=$RUN/loopdev
+UPPERLOOPFILE=$RUN/upperloop
 
 DRY=0
 ACTION=stage
@@ -85,7 +93,7 @@ require_root() {
 
 require_tools() {
     missing=""
-    for t in mount umount mkdir losetup; do
+    for t in mount umount mkdir losetup mke2fs truncate mknod stat chmod; do
         command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
     done
     [ -z "$missing" ] || die "missing tools:$missing (toybox should provide these)"
@@ -94,7 +102,7 @@ require_tools() {
 require_layout() {
     [ -d "$BASE" ] || die "$BASE does not exist - run bin/make_layout.sh first"
     [ -d "$LOWER" ] || die "$LOWER missing - run bin/make_layout.sh"
-    [ -d "$UPPER" ] && [ -d "$WORK" ] || die "overlay dirs missing - run bin/make_layout.sh"
+    [ -d "$UPPERFS" ] || die "$UPPERFS missing - run bin/make_layout.sh"
 }
 
 require_image() {
@@ -133,10 +141,31 @@ mount_bind() {
   target is /data itself, or they are the same path.
   Bind a subdirectory of /data such as $GUEST_DATA."
     fi
-    [ -d "$dst" ] || run mkdir -p "$dst"
+    if [ -d "$src" ]; then
+        [ -d "$dst" ] || run mkdir -p "$dst"
+    else
+        # Device nodes are files. mkdir would create a directory and the bind
+        # would fail; create an empty placeholder in the guest's private tree.
+        [ -d "$(dirname "$dst")" ] || run mkdir -p "$(dirname "$dst")"
+        [ -e "$dst" ] || run touch "$dst"
+    fi
     run mount --bind "$src" "$dst"
     push_mount "$dst"
     [ -n "$ro" ] && { run mount -o remount,bind,ro "$dst"; }
+    return 0
+}
+
+# copy_dev_node <src> <dst> - recreate a character device in the guest tmpfs.
+# toybox mount treats a file bind as a loop mount, so bind is not usable here.
+copy_dev_node() {
+    src=$1 dst=$2
+    [ -e "$src" ] || return 0
+    maj=$(stat -c %t "$src" 2>/dev/null)
+    min=$(stat -c %T "$src" 2>/dev/null)
+    mode=$(stat -c %a "$src" 2>/dev/null)
+    [ -n "$maj" ] && [ -n "$min" ] || die "cannot stat device $src"
+    run mknod "$dst" c "$((0x$maj))" "$((0x$min))"
+    [ -n "$mode" ] && run chmod "$mode" "$dst"
     return 0
 }
 
@@ -150,6 +179,22 @@ mount_fs() {
         run mount -t "$fstype" "$src" "$dst"
     fi
     push_mount "$dst"
+}
+
+# detach_recorded_loop <file> - release a loop device this script created.
+# Reused pre-existing loop devices are recorded as not owned and left alone.
+detach_recorded_loop() {
+    f=$1
+    [ -f "$f" ] || return 0
+    loopdev=$(sed -n '1p' "$f")
+    owned=$(sed -n '2p' "$f")
+    if [ "$owned" = 1 ] && [ -n "$loopdev" ] && \
+       losetup -a 2>/dev/null | grep -q "^$loopdev:"; then
+        say "  detach $loopdev"
+        losetup -d "$loopdev" 2>/dev/null || \
+            say "    WARNING: could not detach $loopdev"
+    fi
+    rm -f "$f"
 }
 
 # ---------------------------------------------------------------- unmount ----
@@ -173,16 +218,8 @@ do_unmount() {
     rm -f "$STACK.rev"
     # The stack is only cleared when it is empty-capable; keep a copy for logs.
     mv "$STACK" "$STACK.done-$(date +%s 2>/dev/null || echo old)" 2>/dev/null
-    if [ -f "$LOOPFILE" ]; then
-        loopdev=$(sed -n '1p' "$LOOPFILE")
-        owned=$(sed -n '2p' "$LOOPFILE")
-        if [ "$owned" = 1 ] && [ -n "$loopdev" ]; then
-            say "  detach $loopdev"
-            losetup -d "$loopdev" 2>/dev/null || \
-                say "    WARNING: could not detach $loopdev"
-        fi
-        rm -f "$LOOPFILE"
-    fi
+    detach_recorded_loop "$LOOPFILE"
+    detach_recorded_loop "$UPPERLOOPFILE"
     [ "$DRY" = 1 ] || printf 'idle\n' > "$STATE"
     say "done."
 }
@@ -201,7 +238,6 @@ require_image
 not_mounted "$LOWER"
 not_mounted "$MERGED"
 not_mounted "$ROOTFS"
-not_mounted "$BINDERFS"
 
 if [ "$DRY" = 0 ]; then
     [ -d "$RUN" ] || mkdir -p "$RUN" || die "cannot create $RUN"
@@ -225,7 +261,10 @@ else
         LOOPDEV=$EXISTING
         say "  reusing existing loop device $LOOPDEV"
     else
+        # GNU losetup uses the long options; Android's toybox build has only
+        # the short form (-f find, -s show, -r read-only).
         LOOPDEV=$(losetup --find --show --read-only "$IMAGE" 2>/dev/null) || \
+            LOOPDEV=$(losetup -f -s -r "$IMAGE" 2>/dev/null) || \
             die "losetup failed on $IMAGE.
   Either CONFIG_BLK_DEV_LOOP is missing (the audit reports it), or the image
   is not a raw filesystem. An 'erofs' image needs CONFIG_EROFS_FS; a sparse
@@ -241,36 +280,65 @@ fi
 say "  mounted read-only"
 
 say
-say "2. overlay -> $MERGED"
-# upper/ and work/ MUST be the same filesystem; overlayfs says so and the
-# error message when they are not is unhelpful.
-if [ "$DRY" = 0 ]; then
-    UP_DEV=$(stat -c %d "$UPPER" 2>/dev/null)
-    WK_DEV=$(stat -c %d "$WORK" 2>/dev/null)
-    if [ -n "$UP_DEV" ] && [ -n "$WK_DEV" ] && [ "$UP_DEV" != "$WK_DEV" ]; then
-        die "upperdir and workdir are on different filesystems ($UP_DEV vs $WK_DEV).
-  overlayfs refuses this. Put both under the same mount."
+say "2. writable overlay upper -> $UPPERFS"
+UPPER_LOOP=""
+UPPER_OWNED=0
+if [ "$DRY" = 1 ]; then
+    say "  [dry] truncate -s ${UPPER_MB}M $UPPER_IMG   (only if absent)"
+    say "  [dry] mke2fs -t ext4 $UPPER_IMG              (only if new)"
+    say "  [dry] losetup --find --show $UPPER_IMG"
+    say "  [dry] mount $UPPER_IMG $UPPERFS"
+else
+    if [ ! -f "$UPPER_IMG" ]; then
+        run truncate -s "${UPPER_MB}M" "$UPPER_IMG"
+        run mke2fs -q -F -t ext4 "$UPPER_IMG"
+        say "  created $UPPER_IMG (${UPPER_MB} MiB sparse)"
     fi
+    EXISTING=$(losetup -j "$UPPER_IMG" 2>/dev/null | head -n1 | cut -d: -f1)
+    if [ -n "$EXISTING" ]; then
+        UPPER_LOOP=$EXISTING
+        say "  reusing existing loop device $UPPER_LOOP"
+    else
+        UPPER_LOOP=$(losetup --find --show "$UPPER_IMG" 2>/dev/null) || \
+            UPPER_LOOP=$(losetup -f -s "$UPPER_IMG" 2>/dev/null) || \
+            die "losetup failed on $UPPER_IMG"
+        UPPER_OWNED=1
+    fi
+    run mount "$UPPER_LOOP" "$UPPERFS"
+    push_mount "$UPPERFS"
+    run mkdir -p "$UPPER" "$WORK"
+    printf '%s\n%s\n' "$UPPER_LOOP" "$UPPER_OWNED" > "$UPPERLOOPFILE"
 fi
+
+say
+say "3. overlay -> $MERGED"
 mount_fs overlay overlay \
     "$MERGED" \
     "lowerdir=$LOWER,upperdir=$UPPER,workdir=$WORK"
 
 say
-say "3. host /vendor /odm /sys /proc /dev (read-only where sane)"
+say "4. host /vendor /odm /sys /proc + a private /dev"
 # Read-only: the guest must not be able to rewrite the host's vendor tree.
 for d in vendor odm; do
     [ -d "/$d" ] && mount_bind "/$d" "$MERGED/$d" ro
 done
 # /proc gets its own mount inside the PID namespace at boot, not here.
 mount_fs proc proc "$MERGED/proc"
-# /sys: bind so kernel state is visible; the guest must not require its own.
-mount_bind /sys "$MERGED/sys" ro
-# /dev: bind broadly, then shadow with the guest's own binderfs below.
-mount_bind /dev "$MERGED/dev"
+# /sys: a read-only sysfs view. A bind + ro remount fails with EBUSY because
+# sysfs has nested submounts, so mount a fresh read-only instance instead.
+mount_fs sysfs sysfs "$MERGED/sys" ro
+# /dev MUST NOT be the host's /dev: the binder setup below writes into it.
+# Give the guest a private tmpfs and bind in only the nodes it needs.
+mount_fs tmpfs tmpfs "$MERGED/dev" "mode=755"
+for n in null zero full random urandom tty console ptmx ashmem memfd; do
+    copy_dev_node "/dev/$n" "$MERGED/dev/$n"
+done
+for d in input dri dma_heap graphics; do
+    [ -d "/dev/$d" ] && mount_bind "/dev/$d" "$MERGED/dev/$d"
+done
 
 say
-say "4. dedicated binderfs -> $BINDERFS"
+say "5. dedicated binderfs -> $BINDERFS"
 # This is the whole point of the isolation: the guest gets binder devices the
 # host does not have open, so guest servicemanager becomes context manager of
 # its own instance rather than fighting the host's.
@@ -281,29 +349,28 @@ if ! grep -q '[[:space:]]binder$' /proc/filesystems 2>/dev/null; then
   /dev/binder is exactly the collision this design avoids.
   See docs/risks.md R2 and the audit's section 3."
 fi
-mount_fs binderfs binderfs "$BINDERFS"
+# binderfs registers itself as the "binder" filesystem type (the host mounts
+# it as: binder /dev/binderfs binder). Each mount creates a new instance.
+mount_fs binder binder "$BINDERFS"
 if [ "$DRY" = 0 ]; then
     for node in binder hwbinder vndbinder; do
         if [ -e "$BINDERFS/$node" ]; then
-            # Replace the bind-mounted host node with a symlink into the
-            # guest's own binderfs instance.
-            rm -f "$MERGED/dev/$node" 2>/dev/null
             ln -s "binderfs/$node" "$MERGED/dev/$node" 2>/dev/null || \
-                say "    WARNING: could not relink /dev/$node"
+                say "    WARNING: could not link /dev/$node"
             say "  /dev/$node -> binderfs/$node"
         fi
     done
 else
-    say "  [dry] would link /dev/{binder,hwbinder,vndbinder} -> binders"
+    say "  [dry] would link /dev/{binder,hwbinder,vndbinder} -> binderfs/"
 fi
 
 say
-say "5. guest /data <- $GUEST_DATA"
+say "6. guest /data <- $GUEST_DATA"
 # mount_bind refuses /data and any ancestor, which is the guard that matters.
 mount_bind "$GUEST_DATA" "$MERGED/data"
 
 say
-say "6. mark rootfs ready"
+say "7. mark rootfs ready"
 # The overlay 'merged' dir is the pivot target; record it for container_ctl.
 if [ "$DRY" = 0 ]; then
     printf 'rootfs=%s\n' "$MERGED" > "$RUN/rootfs.path"
