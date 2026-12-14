@@ -32,6 +32,7 @@ is_ancestor_of_data() {
     [ "$p" = "/data" ] && return 0
     # Ancestor check: is p the leading component path of /data?
     # Require the separator so /datafoo does not match.
+    # shellcheck disable=SC2194 # constant is intentional: match p as a prefix
     case "/data/" in
         "$p"/*) return 0 ;;
     esac

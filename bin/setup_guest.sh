@@ -25,6 +25,7 @@ set -u
 
 HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
 # shellcheck source=guards.sh
+# shellcheck disable=SC1091 # guards.sh is resolved at runtime next to this script
 . "$HERE/guards.sh"
 
 BASE=${BASE:-/data/local/oneos}

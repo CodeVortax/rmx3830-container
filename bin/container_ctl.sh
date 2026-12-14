@@ -32,6 +32,7 @@ set -u
 
 HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd)
 # shellcheck source=guards.sh
+# shellcheck disable=SC1091 # guards.sh is resolved at runtime next to this script
 . "$HERE/guards.sh"
 
 BASE=${BASE:-/data/local/oneos}
@@ -148,11 +149,11 @@ host_display_stop() {
     if command -v stop >/dev/null 2>&1; then
         run stop surfaceflinger 2>/dev/null || {
             p=$(surfaceflinger_pid)
-            [ -n "$p" ] && run kill -STOP "$p" || say "  SurfaceFlinger not running"
+            if [ -n "$p" ]; then run kill -STOP "$p"; else say "  SurfaceFlinger not running"; fi
         }
     else
         p=$(surfaceflinger_pid)
-        [ -n "$p" ] && run kill -STOP "$p" || say "  SurfaceFlinger not running"
+        if [ -n "$p" ]; then run kill -STOP "$p"; else say "  SurfaceFlinger not running"; fi
     fi
 }
 

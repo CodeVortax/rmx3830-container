@@ -10,6 +10,7 @@
 
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
+# shellcheck disable=SC1091 # guards.sh is resolved at runtime next to this script
 . "$HERE/guards.sh"
 
 FAILS=0
@@ -42,6 +43,7 @@ expect() {
 # not an ancestor of it). is_ancestor_of_data returns 0 for dangerous, so this
 # is its complement. Getting this polarity wrong is exactly how the first
 # version of this test passed everything it should have failed.
+# shellcheck disable=SC2329 # invoked indirectly as an argument to expect()
 allow_or_refuse() {
     if is_ancestor_of_data "$1"; then
         return 1        # dangerous

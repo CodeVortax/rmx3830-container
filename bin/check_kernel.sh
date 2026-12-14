@@ -1,4 +1,5 @@
 #!/system/bin/sh
+# shellcheck disable=SC2012 # ls listings here are for humans, never parsed
 # check_kernel.sh - read-only capability audit for the RMX3830 container project.
 #
 # Run on the device:   adb push check_kernel.sh /data/local/tmp/
@@ -40,7 +41,6 @@ HAVE_ROOT=0
 [ "$(id -u 2>/dev/null)" = "0" ] && HAVE_ROOT=1
 
 FAILED=0     # hard requirement missing
-WARNED=0     # soft / informational
 
 # detect <name> <config-symbol>
 # Prints OK / no / ? and records a hard failure when a required symbol is absent.
@@ -63,7 +63,7 @@ verdict() {
 soft() {
     case "$1" in
         OK)   printf '  [ OK ] %-34s %s\n' "$2" "$3" ;;
-        *)    printf '  [warn] %-34s %s\n' "$2" "$3"; WARNED=1
+        *)    printf '  [warn] %-34s %s\n' "$2" "$3"
               WARN_LIST="$WARN_LIST $2" ;;
     esac
 }
@@ -511,4 +511,5 @@ if [ "$JSON_MODE" = 1 ]; then
     echo ">>>JSON-END"
 fi
 
-exit $([ $FAILED = 1 ] && echo 1 || echo 0)
+if [ "$FAILED" = 1 ]; then exit 1; fi
+exit 0
