@@ -1,0 +1,54 @@
+name: Guest helpers
+
+# Separate from the APK workflow on purpose: cross-toolchain installation is
+# the flaky part, and it must never hold up the controller app build.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/**'
+      - 'bin/build.sh'
+      - '.github/workflows/guest-helpers.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guest-helpers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build static AArch64 helpers
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install AArch64 cross toolchain
+        timeout-minutes: 8
+        run: |
+          sudo apt-get update
+          sudo timeout 300 apt-get install --no-install-recommends -y \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+
+      - name: Build helpers
+        run: |
+          if [ -d /usr/aarch64-linux-gnu/include ]; then
+            export SYSROOT=/usr/aarch64-linux-gnu
+          fi
+          echo "using SYSROOT=${SYSROOT:-<toolchain default>}"
+          bin/build.sh
+          file out/root_switch out/key_watcher
+
+      - name: Upload helper binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: guest-helpers
+          path: |
+            out/root_switch
+            out/key_watcher
+          if-no-files-found: error
